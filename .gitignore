@@ -24,3 +24,4 @@ icon.png
 **/*.rs.bak
 
 *.log
+.openidea

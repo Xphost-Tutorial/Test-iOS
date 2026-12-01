@@ -2,7 +2,6 @@ use aes::cipher::{BlockDecrypt, KeyInit};
 use aes::Aes256;
 use std::collections::HashMap;
 
-#[allow(unused)]
 fn decrypt_in_place<'a>(
     data: &'a mut [u8],
     key: &Aes256,

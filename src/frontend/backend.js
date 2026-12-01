@@ -28,30 +28,31 @@ function isFullscreen() {
     return !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement);
 }
 async function willFullscreen(isFullscreenValue) {
-    const res = await fetch(`/api/set_full_screen` , {
+    const res = await fetch(`/api/fullscreen` , {
         method: 'PUT',
         body: isFullscreenValue ? "1" : "0"
     });
     if (res.status === 200) {
-        return true;
-    } else if (res.status === 202) {
-        if (isFullscreen()) {
-            exitFullscreen();
-        } else {
-            requestFullscreen(document.documentElement);
-        }
         return true;
     } else {
         return false;
     }
 }
 async function exitWindow() {
-    const res = await fetch(`/api/exit_window` , {
+    const res = await fetch(`/api/exit` , {
         method: 'PUT'
     });
     if (res.status === 200) {
         return true;
     } else {
         return false;
+    }
+}
+async function getCopywritingBinary() {
+    const res = await fetch(`/api/get_copywriting_binary`);
+    if (res.status === 200) {
+        return await res.json();
+    } else {
+        return null;
     }
 }
