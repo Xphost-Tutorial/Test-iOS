@@ -63,8 +63,7 @@ pub extern "C" fn start_app() {
             com_xphost,renrs,
             Rust,
             wry::android_setup,
-            _start_app,
-            ::tao
+            _start_app
         );
         wry::android_binding!(com_xphost,renrs);
     }
