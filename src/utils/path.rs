@@ -5,7 +5,48 @@ use std::{path::PathBuf, sync::OnceLock};
 
 pub static CONFIG_LOCAL_DIR: OnceLock<PathBuf> = OnceLock::new();
 
-#[cfg(not(target_os = "android"))]
+#[cfg(target_os = "android")]
+pub mod android_path {
+    use std::ffi::c_void;
+    fn with_env<T>(f: impl FnOnce(&mut jni::JNIEnv) -> Result<T, String>) -> Result<T, String> {
+        let ctx = ndk_context::android_context();
+        let vm = unsafe { jni::JavaVM::from_raw(ctx.vm().cast()) }
+            .map_err(|e| format!("Lifecycle run android env vm from raw is failed! {e}"))?; 
+        if let Ok(mut env) = vm.get_env() {
+            return f(&mut env);
+        }
+        let mut env = vm.attact_current_thread().map_err(|e| format!("Lifecycle run android env attach thread is failed! {e}"))?;
+        f(&mut env)
+    }
+    fn context() -> Result<JObject<'static>, String> {
+        let ptr = ndk_context::android_context().context();
+        if ptr.is_null() {
+            return Err("Lifecycle run android context is not initialized! ".into());
+        }
+        Ok(unsafe { JObject::from_raw(ptr.cast()) })
+    }
+    pub fn files_dir() -> Option<PathBuf> {
+        let ctx = context()?;
+        with_env(|env| {
+            let file = env
+                .call_method(&ctx, "getFilesDir", "()Ljava/io/File;", &[])
+                .map_err(|e| format!("Lifecycle run android files dir is failed! {e}"))?
+                .l()
+                .map_err(|e| format!("Lifecycle run android files dir cast is failed! {e}"))?;
+            let jstr = env
+                .call_method(&file, "getAbsolutePath", "()Ljava/lang/String", &[])
+                .map_err(|e| format!("Lifecycle run android absolute path is failed! {e}"))?
+                .l()
+                .map_err(|e| format!("Lifecycle run android absolute path cast is failed! {e}"))?;
+            let jstr: JString = jstr.into();
+            let path: String = env
+                .get_string(&jstr)
+                .map_err(|e| format!("Lifecycle run android file path get string is failed! {e}"))?
+                .into();
+            Ok(PathBuf::from(path))
+        }).ok()
+    }
+}
 pub fn set_config_local_dir() -> Option<()> {
     #[cfg(target_os = "ios")]
     CONFIG_LOCAL_DIR.set(
@@ -15,7 +56,11 @@ pub fn set_config_local_dir() -> Option<()> {
             .join(PACKAGE_IDENTIFIER)
             .join("files"),
     ).ok()?;
-    #[cfg(not(target_os = "ios"))]
+    #[cfg(target_os = "android")]
+    CONFIG_LOCAL_DIR.set(
+        android_path::set_file_dir()?
+    ).ok()?;
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
     CONFIG_LOCAL_DIR
         .set(
             dirs::data_local_dir()?

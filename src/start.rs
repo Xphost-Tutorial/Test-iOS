@@ -24,9 +24,7 @@ enum UserEvent {
 }
 #[cfg(all(
     feature = "enable-desktop",
-    feature = "enable-webbrowser",
-    not(target_os = "android"),
-    not(target_os = "ios")
+    feature = "enable-webbrowser"
 ))]
 pub mod my_window {
     pub fn run() {
@@ -37,9 +35,7 @@ pub mod my_window {
 }
 #[cfg(all(
     not(feature = "enable-desktop"),
-    not(feature = "enable-webbrowser"),
-    not(target_os = "android"),
-    not(target_os = "ios")
+    not(feature = "enable-webbrowser")
 ))]
 pub mod my_window {
     pub fn run() {
@@ -47,10 +43,29 @@ pub mod my_window {
     }
 }
 #[cfg(all(
-    not(feature = "enable-desktop"),
-    feature = "enable-webbrowser",
-    not(target_os = "android"),
-    not(target_os = "ios")
+    any(
+        all(feature = "enable-desktop", not(feature = "enable-webbrowser")),
+        all(feature = "enable-webbrowser", not(feature = "enable-desktop"))
+    ),
+    any(
+        not(any(
+            target_os = "windows",
+            target_os = "macos",
+            all(target_os = "linux", target_arch = "x86_64"),
+            all(target_os = "linux", target_arch = "aarch64"),
+            target_os = "android",
+            target_os = "ios"
+        )),
+        all(
+            any(
+                target_os = "windows",
+                target_os = "macos",
+                all(target_os = "linux", target_arch = "x86_64"),
+                all(target_os = "linux", target_arch = "aarch64")
+            ),
+            feature = "enable-webbrowser"
+        )
+    )
 ))]
 pub mod my_window {
     use super::*;
@@ -183,13 +198,27 @@ pub mod my_window {
         }
     }
 }
-#[cfg(any(
-    all(
-        feature = "enable-desktop",
-        not(feature = "enable-webbrowser")
+#[cfg(all(
+    // 必须恰好启用一个 feature
+    any(
+        all(feature = "enable-desktop", not(feature = "enable-webbrowser")),
+        all(feature = "enable-webbrowser", not(feature = "enable-desktop"))
     ),
-    target_os = "android",
-    target_os = "ios"
+    any(
+        any(
+            target_os = "android",
+            target_os = "ios"
+        ),
+        all(
+            any(
+                target_os = "windows",
+                target_os = "macos",
+                all(target_os = "linux", target_arch = "x86_64"),
+                all(target_os = "linux", target_arch = "aarch64")
+            ),
+            feature = "enable-desktop"
+        )
+    )
 ))]
 pub mod my_window {
     use super::*;
@@ -203,16 +232,18 @@ pub mod my_window {
         let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
         let event_proxy = event_loop.create_proxy();
         log::info!("get backend signal, start init window!");
+        let mut window = None;
         let mut webview = None;
         event_loop.run(move |event, event_loop, control_flow| {
             *control_flow = ControlFlow::Wait;
             match event {
                 Event::NewEvents(StartCause::Init) => {
-                    webview = build_webview(event_loop, event_proxy.clone()).ok();
+                    let win = build_window(event_loop).unwrap();
+                    webview.replace(build_webview(&win, event_proxy.clone()).unwrap());
+                    window.replace(win);
                     webview
                         .as_ref()
                         .unwrap()
-                        .1
                         .evaluate_script(r#"window.__REN_RS_BACKEND__ = true"#)
                         .unwrap();
                 }
@@ -228,21 +259,20 @@ pub mod my_window {
                     *control_flow = ControlFlow::Exit;
                 }
                 Event::UserEvent(UserEvent::FullScreen) => {
-                    if let Some(webview) = webview.as_ref() {
-                        webview
-                            .0
+                    if let Some(window) = window.as_ref() {
+                        window
                             .set_fullscreen(Some(tao::window::Fullscreen::Borderless(None)));
                     }
                 }
                 Event::UserEvent(UserEvent::ExitScreen) => {
-                    if let Some(webview) = webview.as_ref() {
-                        webview.0.set_fullscreen(None);
+                    if let Some(window) = window.as_ref() {
+                        window.set_fullscreen(None);
                     }
                 }
                 Event::UserEvent(UserEvent::IpcResponse { payload }) => {
                     if let Some(webview) = webview.as_ref() {
                         let js = format!("window.__resolveFetch({});", payload);
-                        let _ = webview.1.evaluate_script(&js);
+                        let _ = webview.evaluate_script(&js);
                     }
                 }
                 _ => (),
@@ -251,7 +281,7 @@ pub mod my_window {
     }
 
     // 使用 IPC 进行通信。
-    fn handle_ipc(proxy: &tao::event_loop::EventLoopProxy<UserEvent>, msg: &str) {
+    fn handle_ipc(event_proxy: &EventLoopProxy<UserEvent>, msg: &str) {
         use serde_json::Value;
 
         let msg: Value = serde_json::from_str(msg).unwrap_or(Value::Null);
@@ -267,7 +297,7 @@ pub mod my_window {
 
         let (status, headers, resp_body): (u16, Value, String) = match path.as_str() {
             "/api/exit" => {
-                let _ = proxy.send_event(UserEvent::ExitWindow);
+                let _ = event_proxy.send_event(UserEvent::ExitWindow);
                 (
                     200,
                     serde_json::json!({"Content-Type": "text/plain"}),
@@ -276,7 +306,7 @@ pub mod my_window {
             }
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             "/api/fullscreen" => {
-                let _ = proxy.send_event(if body == "1" {
+                let _ = event_proxy.send_event(if body == "1" {
                     UserEvent::FullScreen
                 } else {
                     UserEvent::ExitScreen
@@ -308,14 +338,11 @@ pub mod my_window {
             "headers": headers,
             "body": resp_body,
         });
-        let _ = proxy.send_event(UserEvent::IpcResponse {
+        let _ = event_proxy.send_event(UserEvent::IpcResponse {
             payload: payload.to_string(),
         });
     }
-    fn build_webview(
-        event_loop: &EventLoopWindowTarget<UserEvent>,
-        event_proxy: EventLoopProxy<UserEvent>,
-    ) -> Result<(Window, WebView), Box<dyn std::error::Error>> {
+    fn build_window(event_loop: &EventLoopWindowTarget<UserEvent>) -> Result<Window, Box<dyn std::error::Error>> {
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         let window = WindowBuilder::new()
             .with_inner_size(tao::dpi::LogicalSize::new(1280.0, 720.0))
@@ -333,6 +360,12 @@ pub mod my_window {
         let window = WindowBuilder::new()
             .with_title(PACKAGE_NAME)
             .build(&event_loop)?;
+        Ok(window)
+    }
+    fn build_webview(
+        window: &Window,
+        event_proxy: EventLoopProxy<UserEvent>,
+    ) -> Result<WebView, Box<dyn std::error::Error>> {
         let builder = WebViewBuilder::new()
             .with_background_color((0, 0, 0, 255))
             .with_url("renrs://localhost/")
@@ -414,6 +447,6 @@ pub mod my_window {
             let vbox = window.default_vbox().unwrap();
             builder.build_gtk(vbox)?
         };
-        Ok((window, webview))
+        Ok(webview)
     }
 }

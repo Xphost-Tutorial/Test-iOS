@@ -1,4 +1,4 @@
-use aes::cipher::{BlockDecrypt, KeyInit};
+use aes::cipher::{BlockCipherDecrypt, KeyInit};
 use aes::Aes256;
 use std::collections::HashMap;
 

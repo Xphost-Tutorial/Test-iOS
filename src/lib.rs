@@ -25,7 +25,6 @@ fn init_logging() {
 // 桌面端 入口
 pub fn desktop_main() {
     init_logging();
-    #[cfg(not(target_os = "android"))]
     utils::path::set_config_local_dir().expect("Lifecycle run get config local dir is failed!");
     start::my_window::run();
 }
@@ -72,20 +71,4 @@ pub extern "C" fn start_app() {
 
     #[cfg(target_os = "ios")]
     _start_app()
-}
-
-#[unsafe(no_mangle)]
-#[cfg(target_os = "android")]
-pub extern "system" fn Java_com_xphost_renrs_MainActivity_initSysdirs(
-    mut env: jni::JNIEnv,
-    _: jni::objects::JClass,
-    files_dir: jni::objects::JString,
-) {
-    let path: String = env
-        .get_string(&files_dir)
-        .expect("Lifecycle run android env get files dir is failed!")
-        .into();
-    utils::path::CONFIG_LOCAL_DIR
-        .set(std::path::PathBuf::from(path))
-        .expect("Lifecycle run android config local dir set is failed!");
 }
