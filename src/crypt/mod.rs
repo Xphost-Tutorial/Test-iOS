@@ -12,7 +12,7 @@ fn decrypt_in_place<'a>(
     // 逐 16 字节块原地解密
     for chunk in data.chunks_exact_mut(16) {
         let current_cipher: [u8; 16] = chunk.try_into().unwrap();
-        key.decrypt_block(chunk.into());
+        key.decrypt_block(chunk.try_into().unwrap());
         for i in 0..16 {
             chunk[i] ^= prev_iv[i];
         }
