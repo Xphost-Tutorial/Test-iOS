@@ -8,7 +8,7 @@ build
 jniLibs
 .cxx
 local.properties
-buildSrc/.kotlin
+.kotlin
 
 app/src/main/kotlin/**/*
 !app/src/main/kotlin/**/

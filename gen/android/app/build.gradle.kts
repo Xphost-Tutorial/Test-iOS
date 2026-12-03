@@ -4,16 +4,15 @@ import java.util.Properties
 plugins {
     id("com.android.application")
     id("rust")
-    id("org.jetbrains.kotlin.android")
 }
 
 android {
     namespace="com.xphost.renrs"
-    compileSdk = 34
+    compileSdk = 37
     defaultConfig {
         applicationId = "com.xphost.renrs"
         minSdk = 24
-        targetSdk = 34
+        targetSdk = 37
         versionCode = 1
         versionName = "1.0"
     }
@@ -54,12 +53,21 @@ android {
         getByName("release") {
             signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
+            optimization {
+                enable = true
+            }
             proguardFiles(
-                *fileTree(".") { include("**/*.pro") }
+                *fileTree(".") {
+                    include("**/*.pro")
+                    exclude("build/**")
+                }
                     .plus(getDefaultProguardFile("proguard-android-optimize.txt"))
                     .toList().toTypedArray()
             )
         }
+    }
+    buildFeatures {
+        buildConfig = true
     }
 }
 
@@ -69,8 +77,8 @@ rust {
 
 dependencies {
     implementation("androidx.webkit:webkit:1.6.1")
-    implementation("androidx.appcompat:appcompat:1.6.1")
-    implementation("com.google.android.material:material:1.8.0")
-    implementation("androidx.startup:startup-runtime:1.1.1")
-    implementation("androidx.lifecycle:lifecycle-process:2.6.2")
+    implementation("androidx.appcompat:appcompat:1.7.1")
+    implementation("com.google.android.material:material:1.12.0")
+    implementation("androidx.activity:activity-ktx:1.10.1")
+    implementation("androidx.lifecycle:lifecycle-process:2.10.0")
 }
