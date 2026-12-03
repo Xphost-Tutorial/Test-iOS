@@ -31,14 +31,14 @@ pub mod android_path {
         with_env(|env| {
             let file = env
                 .call_method(&ctx, "getFilesDir", "()Ljava/io/File;", &[])
-                .map_err(|e| format!("Lifecycle run android files dir is failed! {e}"))?
+                .map_err(|e| format!("Lifecycle run android get files dir is failed! {e}"))?
                 .l()
-                .map_err(|e| format!("Lifecycle run android files dir cast is failed! {e}"))?;
+                .map_err(|e| format!("Lifecycle run android get files dir cast is failed! {e}"))?;
             let jstr = env
-                .call_method(&file, "getAbsolutePath", "()Ljava/lang/String", &[])
-                .map_err(|e| format!("Lifecycle run android absolute path is failed! {e}"))?
+                .call_method(&file, "getAbsolutePath", "()Ljava/lang/String;", &[])
+                .map_err(|e| format!("Lifecycle run android get absolute path is failed! {e}"))?
                 .l()
-                .map_err(|e| format!("Lifecycle run android absolute path cast is failed! {e}"))?;
+                .map_err(|e| format!("Lifecycle run android get absolute path cast is failed! {e}"))?;
             let jstr: JString = jstr.into();
             let path: String = env
                 .get_string(&jstr)
