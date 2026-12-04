@@ -51,6 +51,7 @@ LegalCopyright = "Copyright © 2026"
 FileDescription = "VN Engine for Ren Rs!"
 
 [dependencies]
+# steamworks-mock = { git = "https://github.com/dagit/steamworks-mock" }
 log = "^0.4"
 serde = { version = "^1.0", features = ["derive"] }
 serde_json = "^1.0"

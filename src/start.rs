@@ -199,7 +199,6 @@ pub mod my_window {
     }
 }
 #[cfg(all(
-    // 必须恰好启用一个 feature
     any(
         all(feature = "enable-desktop", not(feature = "enable-webbrowser")),
         all(feature = "enable-webbrowser", not(feature = "enable-desktop"))
