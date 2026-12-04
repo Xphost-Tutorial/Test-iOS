@@ -57,9 +57,9 @@
         }
         var u = new URL(urlStr, location.href);
 
-        // 只拦截本应用自定义协议下的 /api/*；静态资源和外部 URL 一律放行走原生
+        // 只拦截本应用自定义协议下的 /api/* 和 ./api/；静态资源和外部 URL 一律放行走原生
         var internal = (u.origin === location.origin) || (u.protocol === "renrs:");
-        if (!internal || !u.pathname.startsWith("/api/")) {
+        if (!internal || !u.pathname.startsWith("/api/") || !u.pathname.startsWith("./api/")) {
             return nativeFetch(input, init);
         }
 

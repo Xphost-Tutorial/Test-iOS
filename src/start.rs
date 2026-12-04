@@ -21,6 +21,10 @@ enum UserEvent {
     IpcResponse {
         payload: String,
     },
+    #[cfg(feature = "enable-desktop")]
+    UnlockSteamAchievement {
+        name: String
+    },
 }
 #[cfg(all(
     feature = "enable-desktop",
@@ -69,17 +73,20 @@ pub mod my_window {
 ))]
 pub mod my_window {
     use super::*;
-    use axum::{
-        Extension, Router,
-        http::{StatusCode, header},
-        response::Html,
-        routing::{get},
-    };
+        use axum::{
+            Extension, Router,
+            http::{StatusCode, header},
+            response::Html,
+            routing::{get},
+        };
     use std::sync::{Arc, mpsc};
     use tower_http::cors::{Any, CorsLayer};
     type EventCallback = Arc<dyn Fn(UserEvent) + Send + Sync + 'static>;
     async fn exit_window(Extension(callback): Extension<EventCallback>) -> StatusCode {
         callback(UserEvent::ExitWindow);
+        return StatusCode::OK;
+    }
+    async fn unlock_achievement() -> StatusCode {
         return StatusCode::OK;
     }
     fn run_backend_server(tx: mpsc::Sender<UserEvent>, callback: EventCallback) {
@@ -145,6 +152,7 @@ pub mod my_window {
                     }),
                 )
                 .route("/api/exit", get(exit_window))
+                .route("/api/unlock_achievement", get(unlock_achievement))
                 .fallback(get(async || {
                     (
                         StatusCode::NOT_FOUND,
@@ -220,6 +228,7 @@ pub mod my_window {
     )
 ))]
 pub mod my_window {
+    use crate::steamworks::steamworks::unlock_achievement;
     use super::*;
     use tao::{
         event::{Event, StartCause, WindowEvent},
@@ -245,6 +254,7 @@ pub mod my_window {
                         .unwrap()
                         .evaluate_script(r#"window.__REN_RS_BACKEND__ = true"#)
                         .unwrap();
+                    crate::steamworks::steamworks::init().expect("Cannot initialized Steamworks!");
                 }
                 Event::WindowEvent {
                     event: WindowEvent::CloseRequested { .. },
@@ -267,6 +277,11 @@ pub mod my_window {
                     if let Some(window) = window.as_ref() {
                         window.set_fullscreen(None);
                     }
+                }
+                Event::UserEvent(UserEvent::UnlockSteamAchievement { name }) => {
+                    if let Err(e) = unlock_achievement(name.as_str()) {
+                        log::error!("Error: Steam unlock achievement error: {:?}", e);
+                    };
                 }
                 Event::UserEvent(UserEvent::IpcResponse { payload }) => {
                     if let Some(webview) = webview.as_ref() {
@@ -324,6 +339,14 @@ pub mod my_window {
                 })
                 .to_string(),
             ),
+            "/api/unlock_achievement" => {
+                let _ = event_proxy.send_event(UserEvent::UnlockSteamAchievement { name: body });
+                (
+                    200,
+                    serde_json::json!({"Content-Type": "text/plain"}),
+                    "200".into(),
+                )
+            }
             _ => (
                 404,
                 serde_json::json!({"Content-Type": "text/plain"}),
