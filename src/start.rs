@@ -8,28 +8,11 @@ const INDEX_JS: &str = include_str!("./frontend/index.js");
 const UTIL_JS: &str = include_str!("./frontend/util.js");
 const BACKEND_JS: &str = include_str!("./frontend/backend.js");
 const HTML_404: &str = include_str!("./frontend/404.html");
-#[derive(PartialEq, Eq)]
-enum UserEvent {
-    #[cfg(feature = "enable-webbrowser")]
-    Pass,
-    ExitWindow,
-    #[cfg(feature = "enable-desktop")]
-    FullScreen,
-    #[cfg(feature = "enable-desktop")]
-    ExitScreen,
-    #[cfg(feature = "enable-desktop")]
-    IpcResponse {
-        payload: String,
-    },
-    #[cfg(feature = "enable-desktop")]
-    UnlockSteamAchievement {
-        name: String
-    },
-}
-#[cfg(all(
-    feature = "enable-desktop",
-    feature = "enable-webbrowser"
-))]
+
+static ENC_RRS_HASHMAP: std::sync::OnceLock<std::collections::HashMap<String, Vec<u8>>> =
+    std::sync::OnceLock::new();
+
+#[cfg(all(feature = "enable-desktop", feature = "enable-webbrowser"))]
 pub mod my_window {
     pub fn run() {
         compile_error!(
@@ -37,10 +20,7 @@ pub mod my_window {
         );
     }
 }
-#[cfg(all(
-    not(feature = "enable-desktop"),
-    not(feature = "enable-webbrowser")
-))]
+#[cfg(all(not(feature = "enable-desktop"), not(feature = "enable-webbrowser")))]
 pub mod my_window {
     pub fn run() {
         compile_error!("Cannot enable non-window features! it's cannot to compiler!!");
@@ -73,14 +53,19 @@ pub mod my_window {
 ))]
 pub mod my_window {
     use super::*;
-        use axum::{
-            Extension, Router,
-            http::{StatusCode, header},
-            response::Html,
-            routing::{get},
-        };
+    use axum::{
+        Extension, Router,
+        http::{StatusCode, header},
+        response::{Html, IntoResponse, Response},
+        routing::{get, post},
+    };
     use std::sync::{Arc, mpsc};
     use tower_http::cors::{Any, CorsLayer};
+    #[derive(PartialEq, Eq)]
+    enum UserEvent {
+        Pass,
+        ExitWindow,
+    }
     type EventCallback = Arc<dyn Fn(UserEvent) + Send + Sync + 'static>;
     async fn exit_window(Extension(callback): Extension<EventCallback>) -> StatusCode {
         callback(UserEvent::ExitWindow);
@@ -88,6 +73,60 @@ pub mod my_window {
     }
     async fn unlock_achievement() -> StatusCode {
         return StatusCode::OK;
+    }
+    async fn init_backend(name: String) -> Response {
+        fn init_error_response(err: impl std::fmt::Debug) -> Response {
+            (
+                StatusCode::BAD_REQUEST,
+                [(header::CONTENT_TYPE, "application/json")],
+                serde_json::json!({
+                    "id": 1000,
+                    "status": 400,
+                    "headers": "text/plain",
+                    "body": format!("Lifecycle run failed in init backend! the error is: {:?}", err),
+                })
+                .to_string(),
+            ).into_response()
+        }
+        if ENC_RRS_HASHMAP.get().is_some() {
+            return (
+                StatusCode::OK,
+                [(header::CONTENT_TYPE, "application/json")],
+                serde_json::json!({
+                    "id": 1010,
+                    "status": 200,
+                    "headers": "text/plain",
+                    "body": "Lifecycle run success to init backend",
+                })
+                .to_string(),
+            )
+                .into_response();
+        }
+        let file = match crate::utils::path::get_enc_rrs_file(&name) {
+            Ok(f) => f,
+            Err(e) => return init_error_response(e),
+        };
+        let key = match crate::crypt::decrypt_aes_key(crate::utils::constant::AES_KEY) {
+            Ok(k) => k,
+            Err(e) => return init_error_response(e),
+        };
+        let dec = match crate::crypt::decrypt_to_memory(&key, file) {
+            Ok(d) => d,
+            Err(e) => return init_error_response(e),
+        };
+        ENC_RRS_HASHMAP.set(dec).unwrap();
+        (
+            StatusCode::OK,
+            [(header::CONTENT_TYPE, "application/json")],
+            serde_json::json!({
+                "id": 1010,
+                "status": 200,
+                "headers": "text/plain",
+                "body": "Lifecycle run success to init backend",
+            })
+            .to_string(),
+        )
+            .into_response()
     }
     fn run_backend_server(tx: mpsc::Sender<UserEvent>, callback: EventCallback) {
         let rt = tokio::runtime::Runtime::new().unwrap();
@@ -153,6 +192,7 @@ pub mod my_window {
                 )
                 .route("/api/exit", get(exit_window))
                 .route("/api/unlock_achievement", get(unlock_achievement))
+                .route("/api/init_backend", post(init_backend))
                 .fallback(get(async || {
                     (
                         StatusCode::NOT_FOUND,
@@ -162,15 +202,12 @@ pub mod my_window {
                 }))
                 .layer(cors)
                 .layer(Extension(callback));
-
             let addr = "127.0.0.1:8899";
             let listener = tokio::net::TcpListener::bind(addr)
                 .await
                 .expect("Failed to bind port 8899");
-
             log::info!("backend launch success, port: 8899");
             tx.send(UserEvent::Pass).unwrap();
-
             if let Err(e) = axum::serve(listener, app).await {
                 log::error!("Server error: {}", e);
             }
@@ -179,7 +216,6 @@ pub mod my_window {
     pub fn run() {
         let (tx1, rx1) = mpsc::channel();
         let (tx2, rx2) = mpsc::channel();
-
         let event_callback = Arc::new(move |event| match event {
             UserEvent::ExitWindow => {
                 let _ = tx2.send(UserEvent::ExitWindow);
@@ -212,10 +248,7 @@ pub mod my_window {
         all(feature = "enable-webbrowser", not(feature = "enable-desktop"))
     ),
     any(
-        any(
-            target_os = "android",
-            target_os = "ios"
-        ),
+        any(target_os = "android", target_os = "ios"),
         all(
             any(
                 target_os = "windows",
@@ -228,14 +261,22 @@ pub mod my_window {
     )
 ))]
 pub mod my_window {
-    use crate::steamworks::steamworks::unlock_achievement;
     use super::*;
+    use crate::steamworks::steamworks::unlock_achievement;
     use tao::{
         event::{Event, StartCause, WindowEvent},
         event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy, EventLoopWindowTarget},
         window::{Window, WindowBuilder},
     };
     use wry::{WebView, WebViewBuilder, http::Response};
+    #[derive(PartialEq, Eq)]
+    enum UserEvent {
+        ExitWindow,
+        FullScreen,
+        ExitScreen,
+        IpcResponse { payload: String },
+        UnlockSteamAchievement { name: String },
+    }
     pub fn run() {
         let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
         let event_proxy = event_loop.create_proxy();
@@ -269,8 +310,7 @@ pub mod my_window {
                 }
                 Event::UserEvent(UserEvent::FullScreen) => {
                     if let Some(window) = window.as_ref() {
-                        window
-                            .set_fullscreen(Some(tao::window::Fullscreen::Borderless(None)));
+                        window.set_fullscreen(Some(tao::window::Fullscreen::Borderless(None)));
                     }
                 }
                 Event::UserEvent(UserEvent::ExitScreen) => {
@@ -347,6 +387,42 @@ pub mod my_window {
                     "200".into(),
                 )
             }
+            "/api/init_backend" => {
+                fn init_error_response(err: impl std::fmt::Debug) -> (u16, Value, String) {
+                    (
+                        400,
+                        serde_json::json!({"Content-Type": "text/plain"}),
+                        format!(
+                            "Lifecycle run failed in init backend! the error is: {:?}",
+                            err
+                        )
+                        .to_string(),
+                    )
+                }
+                let run_init = || -> Result<(), Box<dyn std::error::Error>> {
+                    let file = crate::utils::path::get_enc_rrs_file(body.as_str())?;
+                    let key = crate::crypt::decrypt_aes_key(crate::utils::constant::AES_KEY)?;
+                    let dec = crate::crypt::decrypt_to_memory(&key, file)?;
+                    ENC_RRS_HASHMAP.set(dec).unwrap();
+                    Ok(())
+                };
+                if ENC_RRS_HASHMAP.get().is_some() {
+                    (
+                        200,
+                        serde_json::json!({"Content-Type": "text/plain"}),
+                        "Lifecycle run success to init backend".to_string(),
+                    )
+                } else {
+                    match run_init() {
+                        Ok(()) => (
+                            200,
+                            serde_json::json!({"Content-Type": "text/plain"}),
+                            "Lifecycle run success to init backend".to_string(),
+                        ),
+                        Err(e) => init_error_response(e),
+                    }
+                }
+            }
             _ => (
                 404,
                 serde_json::json!({"Content-Type": "text/plain"}),
@@ -364,7 +440,9 @@ pub mod my_window {
             payload: payload.to_string(),
         });
     }
-    fn build_window(event_loop: &EventLoopWindowTarget<UserEvent>) -> Result<Window, Box<dyn std::error::Error>> {
+    fn build_window(
+        event_loop: &EventLoopWindowTarget<UserEvent>,
+    ) -> Result<Window, Box<dyn std::error::Error>> {
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         let window = WindowBuilder::new()
             .with_inner_size(tao::dpi::LogicalSize::new(1280.0, 720.0))

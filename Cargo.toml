@@ -105,3 +105,4 @@ steamworks = { version = "^0.13", optional = true }
 
 [target.'cfg(target_os = "ios")'.dependencies]
 core-foundation = "0.10"
+objc2-foundation = "^0.3"
