@@ -18,10 +18,7 @@ icon.png
 
 # my
 /src/lib[0-9].rs
-**/*.html.bak
-**/*.css.bak
-**/*.js.bak
-**/*.rs.bak
+**/*.bak
 
 *.log
 .openidea

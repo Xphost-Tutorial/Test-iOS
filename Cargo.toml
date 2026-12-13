@@ -42,7 +42,12 @@ default = ["enable-desktop"]
 # 与 webbrowser 互斥
 enable-desktop = ["dep:wry", "dep:tao"]
 # 与 desktop 互斥
-enable-webbrowser = ["dep:webbrowser", "dep:axum", "dep:tower-http"]
+enable-webbrowser = [
+	"dep:webbrowser",
+	"dep:axum",
+	"dep:tower-http",
+	"dep:futures-util",
+]
 # 必须启用 desktop 才能正常使用！
 enable-steamworks = ["dep:steamworks"]
 
@@ -73,6 +78,10 @@ base64 = "^0.23"
 axum = { version = "^0.8" }
 tower-http = { version = "^0.7", features = ["cors"] }
 webbrowser = { version = "^1" }
+# axum dependencies
+futures-util = { version = "^0.3", default-features = false, features = [
+	"alloc",
+] }
 
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
 wry = "^0.58"
@@ -82,6 +91,10 @@ tao = "^0.38"
 axum = { version = "^0.8", optional = true }
 tower-http = { version = "^0.7", optional = true, features = ["cors"] }
 webbrowser = { version = "^1", optional = true }
+# axum dependencies
+futures-util = { version = "^0.3", optional = true, default-features = false, features = [
+	"alloc",
+] }
 wry = { version = "^0.58", optional = true }
 tao = { version = "^0.38", optional = true }
 

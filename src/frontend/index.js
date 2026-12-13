@@ -11,4 +11,22 @@ window.addEventListener("DOMContentLoaded", async () => {
 		div.textContent = await res.text();
 		main_box.appendChild(div);
 	}, 3000);
+	setTimeout(async () => {
+		const ctrlSignal = new AbortController();
+		try {
+			let res = await fetch("./api/test_receive_stream", {
+				signal: ctrlSignal.signal,
+				method: "POST",
+				headers: { Accept: "text/event-stream" },
+				body: "Hello World!!",
+			});
+			const div = document.createElement("div");
+			main_box.appendChild(div);
+			for await (const { _event, data } of sseEvents(res)) {
+				div.textContent += data;
+			}
+		} catch (e) {
+			console.log(e);
+		}
+	}, 5000);
 });

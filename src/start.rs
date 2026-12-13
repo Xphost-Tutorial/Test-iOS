@@ -56,10 +56,17 @@ pub mod my_window {
     use axum::{
         Extension, Router,
         http::{StatusCode, header},
-        response::{Html, IntoResponse, Response},
+        response::{
+            Html, IntoResponse, Response, Sse,
+            sse::{Event, KeepAlive},
+        },
         routing::{get, post},
     };
-    use std::sync::{Arc, mpsc};
+    use futures_util::{Stream, StreamExt, stream};
+    use std::{
+        convert::Infallible,
+        sync::{Arc, mpsc},
+    };
     use tower_http::cors::{Any, CorsLayer};
     #[derive(PartialEq, Eq)]
     enum UserEvent {
@@ -128,6 +135,15 @@ pub mod my_window {
         )
             .into_response()
     }
+    async fn test_receive_stream(
+        body: String,
+    ) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
+        let stream = stream::iter(body.chars().collect::<Vec<char>>()).then(|c| async move {
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            Ok::<_, Infallible>(Event::default().data(c.to_string()))
+        });
+        Sse::new(stream).keep_alive(KeepAlive::default())
+    }
     fn run_backend_server(tx: mpsc::Sender<UserEvent>, callback: EventCallback) {
         let rt = tokio::runtime::Runtime::new().unwrap();
         rt.block_on(async {
@@ -193,6 +209,7 @@ pub mod my_window {
                 .route("/api/exit", get(exit_window))
                 .route("/api/unlock_achievement", get(unlock_achievement))
                 .route("/api/init_backend", post(init_backend))
+                .route("/api/test_receive_stream", post(test_receive_stream))
                 .fallback(get(async || {
                     (
                         StatusCode::NOT_FOUND,
