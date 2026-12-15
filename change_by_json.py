@@ -1,66 +1,89 @@
-import sys
-import shutil
-import os
 import json
+import os
+import shutil
+import sys
 
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
+
 
 def j(*args):
     return os.path.join(*args)
 
+
 def bj(*args):
     return j(CURRENT_DIR, *args)
 
+
 PATTERN_MAP = dict()
 
-with open(bj('gen', 'bin', 'saved.json'), 'r', encoding='UTF-8') as f:
+with open(bj("gen", "bin", "saved.json"), "r", encoding="UTF-8") as f:
     PATTERN_MAP = json.loads(f.read())
 
 REPLACEMENTS = dict()
-with open(bj('ren-rs.config.json'), 'r', encoding='UTF-8') as f:
+with open(bj("ren-rs.config.json"), "r", encoding="UTF-8") as f:
     args = json.loads(f.read())
     for key in args:
         if key in PATTERN_MAP:
             if args.get(key) is None:
-                print(f'错误：参数 {key} 缺少对应的值', file=sys.stderr)
+                print(f"错误：参数 {key} 缺少对应的值", file=sys.stderr)
                 sys.exit(1)
             old = PATTERN_MAP[key]
             new = args[key]
             REPLACEMENTS[old] = new
         else:
-            print(f'未知 JSON 参数：{key}', file=sys.stderr)
-            print(f'支持的 JSON 参数：{list(PATTERN_MAP.keys())}', file=sys.stderr)
+            print(f"未知 JSON 参数：{key}", file=sys.stderr)
+            print(f"支持的 JSON 参数：{list(PATTERN_MAP.keys())}", file=sys.stderr)
             sys.exit(1)
 
 missing = [arg for arg in PATTERN_MAP if PATTERN_MAP[arg] not in REPLACEMENTS]
 if missing:
-    print(f'错误，缺少必要的参数：[{', '.join(missing)}]', file=sys.stderr)
+    print(f"错误，缺少必要的参数：[{', '.join(missing)}]", file=sys.stderr)
     sys.exit(1)
 
-RAW_UNDERLINE_NAME = PATTERN_MAP['--project_name'].replace('-', '_')
-RAW_DIR_NAME = PATTERN_MAP['--project_identifier'].replace('.', '/')
-RAW_UNDERLINE_IDENTIFIER = '_'.join(PATTERN_MAP['--project_identifier'].split('.'))
-RAW_UNDERLINE_IDENTIFIER_BY_COMMA = ','.join(['_'.join(PATTERN_MAP['--project_identifier'].split('.')[:-1]), PATTERN_MAP['--project_identifier'].split('.')[-1]])
-NEW_UNDERLINE_NAME = REPLACEMENTS[PATTERN_MAP['--project_name']].replace('-', '_')
-NEW_DIR_NAME = REPLACEMENTS[PATTERN_MAP['--project_identifier']].replace('.', '/')
-NEW_UNDERLINE_IDENTIFIER = '_'.join(REPLACEMENTS[PATTERN_MAP['--project_identifier']].split('.'))
-NEW_UNDERLINE_IDENTIFIER_FRONT_TWO = '_'.join(REPLACEMENTS[PATTERN_MAP['--project_identifier']].split('.')[:-1])
-NEW_UNDERLINE_IDENTIFIER_BY_COMMA = ','.join(['_'.join(REPLACEMENTS[PATTERN_MAP['--project_identifier']].split('.')[:-1]), REPLACEMENTS[PATTERN_MAP['--project_identifier']].split('.')[-1]])
-ANDROID_PROJECT_DIR = j(CURRENT_DIR, 'gen', 'android')
-KOTLIN_MAIN_PATH = j(ANDROID_PROJECT_DIR, 'app', 'src', 'main', 'kotlin')
+RAW_UNDERLINE_NAME = PATTERN_MAP["--project_name"].replace("-", "_")
+RAW_DIR_NAME = PATTERN_MAP["--project_identifier"].replace(".", "/")
+RAW_UNDERLINE_IDENTIFIER = "_".join(PATTERN_MAP["--project_identifier"].split("."))
+RAW_UNDERLINE_IDENTIFIER_BY_COMMA = ", ".join(
+    [
+        "_".join(PATTERN_MAP["--project_identifier"].split(".")[:-1]),
+        PATTERN_MAP["--project_identifier"].split(".")[-1],
+    ]
+)
+NEW_UNDERLINE_NAME = REPLACEMENTS[PATTERN_MAP["--project_name"]].replace("-", "_")
+NEW_DIR_NAME = REPLACEMENTS[PATTERN_MAP["--project_identifier"]].replace(".", "/")
+NEW_UNDERLINE_IDENTIFIER = "_".join(
+    REPLACEMENTS[PATTERN_MAP["--project_identifier"]].split(".")
+)
+NEW_UNDERLINE_IDENTIFIER_FRONT_TWO = "_".join(
+    REPLACEMENTS[PATTERN_MAP["--project_identifier"]].split(".")[:-1]
+)
+NEW_UNDERLINE_IDENTIFIER_BY_COMMA = ",".join(
+    [
+        "_".join(REPLACEMENTS[PATTERN_MAP["--project_identifier"]].split(".")[:-1]),
+        REPLACEMENTS[PATTERN_MAP["--project_identifier"]].split(".")[-1],
+    ]
+)
+ANDROID_PROJECT_DIR = j(CURRENT_DIR, "gen", "android")
+KOTLIN_MAIN_PATH = j(ANDROID_PROJECT_DIR, "app", "src", "main", "kotlin")
 MAIN_ACTIVITY_PATH = j(KOTLIN_MAIN_PATH, NEW_DIR_NAME)
 if os.path.exists(KOTLIN_MAIN_PATH):
     shutil.rmtree(KOTLIN_MAIN_PATH)
 os.makedirs(MAIN_ACTIVITY_PATH)
-with open(j(MAIN_ACTIVITY_PATH, 'MainActivity.kt'), 'w', encoding='UTF-8') as f:
-    f.write(f'package {REPLACEMENTS[PATTERN_MAP['--project_identifier']]}\n\nimport android.os.Bundle\n\n')
-    f.write('''class MainActivity : WryActivity() {
+with open(j(MAIN_ACTIVITY_PATH, "MainActivity.kt"), "w", encoding="UTF-8") as f:
+    f.write(
+        f"package {REPLACEMENTS[PATTERN_MAP['--project_identifier']]}\n\nimport android.os.Bundle\n\n"
+    )
+    f.write("""package com.xphost.renrs
+
+import android.os.Bundle
+import androidx.activity.enableEdgeToEdge
+
+class MainActivity : WryActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        initSysdirs(filesDir.absolutePath)
     }
-    external fun initSysdirs(filesDir: String)
-}''')
+}""")
 
 REPLACEMENTS[RAW_UNDERLINE_NAME] = NEW_UNDERLINE_NAME
 REPLACEMENTS[RAW_DIR_NAME] = NEW_DIR_NAME
@@ -68,22 +91,24 @@ REPLACEMENTS[RAW_UNDERLINE_IDENTIFIER] = NEW_UNDERLINE_IDENTIFIER
 REPLACEMENTS[RAW_UNDERLINE_IDENTIFIER_BY_COMMA] = NEW_UNDERLINE_IDENTIFIER_BY_COMMA
 
 EXCLUDED_PATHS = {
-    bj('change_by_ci.py'),
-    bj('change_by_json.py'),
-    bj('ren-rs.config.json'),
-    bj('target'),
-    bj('README.md'),
-    bj('LICENSE'),
-    bj('.git'),
-    bj('gen', 'android', 'app', 'build'),
-    bj('CROSS_PLATFORM.md')
+    bj("change_by_ci.py"),
+    bj("change_by_json.py"),
+    bj("ren-rs.config.json"),
+    bj("target"),
+    bj("README.md"),
+    bj("LICENSE"),
+    bj(".git"),
+    bj("gen", "android", "app", "build"),
+    bj("CROSS_PLATFORM.md"),
 }
+
 
 def is_excluded(abs_path):
     for p in EXCLUDED_PATHS:
         if abs_path == p or abs_path.startswith(p):
             return True
     return False
+
 
 def apply_replacements(text):
     for old, new in REPLACEMENTS.items():
@@ -92,8 +117,8 @@ def apply_replacements(text):
 
 
 def main():
-    all_files = []          # 所有需修改内容的文件（绝对路径）
-    rename_items = []       # 需要重命名的项目 (旧路径, 新路径, 深度)
+    all_files = []  # 所有需修改内容的文件（绝对路径）
+    rename_items = []  # 需要重命名的项目 (旧路径, 新路径, 深度)
     for root, dirs, files in os.walk(CURRENT_DIR):
         if is_excluded(root):
             continue
@@ -118,11 +143,11 @@ def main():
 
     for file_path in all_files:
         try:
-            with open(file_path, 'r', encoding='utf-8', errors='ignore') as f:
+            with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
                 content = f.read()
             new_content = apply_replacements(content)
             if new_content != content:
-                with open(file_path, 'w', encoding='utf-8', errors='ignore') as f:
+                with open(file_path, "w", encoding="utf-8", errors="ignore") as f:
                     f.write(new_content)
                 print(f"📝 已修改内容：{file_path}")
         except Exception as e:
@@ -138,5 +163,6 @@ def main():
             print(f"✅ 重命名：{old} -> {new}")
         except Exception as e:
             print(f"❌ 重命名失败 {old} -> {new}：{e}")
+
 
 main()

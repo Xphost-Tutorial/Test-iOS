@@ -46,8 +46,7 @@ pub mod steamworks {
         Ok(())
     }
     #[allow(unused)]
-    #[allow(unused_variables)]
-    pub fn unlock_achievement(name: &str) -> Result<(), ()> {
+    pub fn unlock_achievement(_name: &str) -> Result<(), ()> {
         Ok(())
     }
 }

@@ -65,6 +65,9 @@ async function getCopywritingBinary() {
 }
 // 前端解析 SSE 事件，需要先 fetch 一遍，并传入 await fetch。
 // 随后可以使用 for await 语法糖遍历当前 SSE 事件。
+
+const DESKTOP_BACKEND_MARK = Symbol.for("renrs.desktopBackendMark");
+
 async function* sseEvents(response) {
 	if (!response.ok) throw new Error(`HTTP ${response.status}`);
 	const reader = response.body.getReader();

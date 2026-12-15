@@ -1,8 +1,8 @@
 mod utils;
 
-mod start;
-mod steamworks;
+mod backend;
 mod crypt;
+mod steamworks;
 
 // Android 日志
 #[cfg(target_os = "android")]
@@ -26,7 +26,7 @@ fn init_logging() {
 pub fn desktop_main() {
     init_logging();
     utils::path::set_config_local_dir().expect("Lifecycle run get config local dir is failed!");
-    start::my_window::run();
+    backend::my_window::run();
 }
 #[cfg(any(target_os = "android", target_os = "ios"))]
 fn stop_unwind<F: FnOnce() -> T, T>(f: F) -> T {
@@ -59,13 +59,8 @@ fn _start_app() {
 pub extern "C" fn start_app() {
     #[cfg(target_os = "android")]
     {
-        tao::android_binding!(
-            com_xphost,renrs,
-            Rust,
-            wry::android_setup,
-            _start_app
-        );
-        wry::android_binding!(com_xphost,renrs);
+        tao::android_binding!(com_xphost, renrs, Rust, wry::android_setup, _start_app);
+        wry::android_binding!(com_xphost, renrs);
     }
 
     #[cfg(target_os = "ios")]
